@@ -24,7 +24,9 @@ async def analytics_overview(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="reports:read"
+    )
     return await get_workspace_overview(db, workspace_id)
 
 
@@ -34,7 +36,9 @@ async def analytics_recurring_issues(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="reports:read"
+    )
     return await get_recurring_issues_dna(db, workspace_id)
 
 
@@ -44,7 +48,9 @@ async def analytics_review_trends(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="reports:read"
+    )
     return await get_review_trends(db, workspace_id)
 
 
@@ -54,7 +60,9 @@ async def analytics_decision_graph(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="reports:read"
+    )
     return await get_decision_memory_graph(db, workspace_id)
 
 
@@ -64,7 +72,9 @@ async def analytics_risk_radar(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="reports:read"
+    )
     return await get_review_risk_radar(db, workspace_id)
 
 
@@ -75,7 +85,9 @@ async def analytics_audit_logs(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> list[dict]:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="team_activity:read"
+    )
     stmt = (
         select(AuditLog)
         .where(AuditLog.workspace_id == workspace_id)

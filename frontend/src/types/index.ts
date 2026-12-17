@@ -1,8 +1,102 @@
+export type SystemRole = 'admin' | 'team_lead' | 'developer' | 'viewer';
+
 export interface User {
   id: string;
   name: string;
   email: string;
+  role: SystemRole;
+  is_active: boolean;
+  is_verified: boolean;
+  email_verified_at?: string | null;
+  last_login_at?: string | null;
   created_at: string;
+}
+
+export interface SetupStatus {
+  admin_exists: boolean;
+  allow_public_registration: boolean;
+}
+
+export interface RegisterResult {
+  message: string;
+  email: string;
+  requires_verification: boolean;
+  dev_verification_url?: string | null;
+}
+
+export interface Invitation {
+  id: string;
+  workspace_id?: string | null;
+  invited_by?: string | null;
+  full_name: string;
+  email: string;
+  role: SystemRole;
+  status: 'pending' | 'accepted' | 'revoked' | 'expired';
+  expires_at: string;
+  accepted_at?: string | null;
+  revoked_at?: string | null;
+  created_at: string;
+  dev_invitation_url?: string | null;
+}
+
+export interface InvitationValidation {
+  valid: boolean;
+  full_name: string;
+  email: string;
+  role: SystemRole;
+  workspace_name?: string | null;
+  expires_at: string;
+}
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  role: SystemRole;
+  is_active: boolean;
+  is_verified: boolean;
+  email_verified_at?: string | null;
+  last_login_at?: string | null;
+  created_at: string;
+  workspaces_count: number;
+}
+
+export interface AdminUsersPage {
+  items: AdminUser[];
+  total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+}
+
+export interface AdminAuditLogEntry {
+  id: string;
+  action: string;
+  entity_type: string;
+  entity_id?: string | null;
+  metadata?: Record<string, unknown> | null;
+  created_at: string;
+}
+
+export interface AdminUserSessionEntry {
+  id: string;
+  created_at: string;
+  last_seen_at?: string | null;
+  expires_at: string;
+  revoked_at?: string | null;
+  ip_address?: string | null;
+  user_agent?: string | null;
+}
+
+export interface AdminUserActivity {
+  user: AdminUser;
+  audit_logs: AdminAuditLogEntry[];
+  sessions: AdminUserSessionEntry[];
+}
+
+export interface RegistrationSettings {
+  allow_public_registration: boolean;
+  updated_at?: string | null;
 }
 
 export interface Workspace {

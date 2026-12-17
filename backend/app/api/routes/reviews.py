@@ -34,6 +34,7 @@ async def _load_review_with_access(
     db: AsyncSession,
     review_id: uuid.UUID,
     user_id: uuid.UUID,
+    required_permission: str = "reviews:read",
 ) -> tuple[Review, Repository]:
     stmt = (
         select(Review)
@@ -43,7 +44,9 @@ async def _load_review_with_access(
     review = (await db.execute(stmt)).scalar_one_or_none()
     if review is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Review not found")
-    repo, _, _ = await require_repository_access(db, review.repository_id, user_id)
+    repo, _, _ = await require_repository_access(
+        db, review.repository_id, user_id, required_permission=required_permission
+    )
     return review, repo
 
 
@@ -53,7 +56,9 @@ async def create_review(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ReviewOut:
-    repo, workspace, _ = await require_repository_access(db, payload.repository_id, current_user.id)
+    repo, workspace, _ = await require_repository_access(
+        db, payload.repository_id, current_user.id, required_permission="reviews:submit"
+    )
     try:
         review = await execute_review_pipeline(
             db,
@@ -83,7 +88,9 @@ async def upload_review_file(
     db: AsyncSession = Depends(get_db),
 ) -> ReviewOut:
     settings = get_settings()
-    repo, workspace, _ = await require_repository_access(db, repository_id, current_user.id)
+    repo, workspace, _ = await require_repository_access(
+        db, repository_id, current_user.id, required_permission="reviews:submit"
+    )
 
     filename = (file.filename or "upload.py").strip()
     lower = filename.lower()
@@ -138,7 +145,9 @@ async def list_reviews(
     db: AsyncSession = Depends(get_db),
 ) -> List[ReviewListItemOut]:
     if repository_id is not None:
-        await require_repository_access(db, repository_id, current_user.id)
+        await require_repository_access(
+            db, repository_id, current_user.id, required_permission="reviews:read"
+        )
         stmt = (
             select(Review, func.count(ReviewFinding.id))
             .outerjoin(ReviewFinding, ReviewFinding.review_id == Review.id)
@@ -149,7 +158,9 @@ async def list_reviews(
             .limit(limit)
         )
     elif workspace_id is not None:
-        await require_workspace_member(db, workspace_id, current_user.id)
+        await require_workspace_member(
+            db, workspace_id, current_user.id, required_permission="reviews:read"
+        )
         stmt = (
             select(Review, func.count(ReviewFinding.id))
             .join(Repository, Review.repository_id == Repository.id)
@@ -209,8 +220,12 @@ async def replay_review_comparison(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> ReplayComparisonOut:
-    review, repo = await _load_review_with_access(db, review_id, current_user.id)
-    workspace, _ = await require_workspace_member(db, repo.workspace_id, current_user.id)
+    review, repo = await _load_review_with_access(
+        db, review_id, current_user.id, required_permission="replay:run"
+    )
+    workspace, _ = await require_workspace_member(
+        db, repo.workspace_id, current_user.id, required_permission="replay:run"
+    )
 
     try:
         comparison = await run_memory_replay_comparison(

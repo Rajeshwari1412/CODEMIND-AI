@@ -26,7 +26,9 @@ async def manual_retain(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    workspace, _ = await require_workspace_member(db, payload.workspace_id, current_user.id)
+    workspace, _ = await require_workspace_member(
+        db, payload.workspace_id, current_user.id, required_permission="memory:manage"
+    )
     res = await hindsight_service.retain_experience(
         bank_id=workspace.hindsight_bank_id,
         workspace_id=workspace.id,
@@ -65,7 +67,9 @@ async def manual_recall(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    workspace, _ = await require_workspace_member(db, payload.workspace_id, current_user.id)
+    workspace, _ = await require_workspace_member(
+        db, payload.workspace_id, current_user.id, required_permission="memory:read"
+    )
     res = await hindsight_service.recall_memories(
         bank_id=workspace.hindsight_bank_id,
         workspace_id=workspace.id,
@@ -91,7 +95,9 @@ async def manual_reflect(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    workspace, _ = await require_workspace_member(db, payload.workspace_id, current_user.id)
+    workspace, _ = await require_workspace_member(
+        db, payload.workspace_id, current_user.id, required_permission="memory:manage"
+    )
     res = await hindsight_service.reflect_insights(
         bank_id=workspace.hindsight_bank_id,
         workspace_id=workspace.id,
@@ -116,7 +122,9 @@ async def list_memory_events(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> List[MemoryEventOut]:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="memory:read"
+    )
     stmt = (
         select(MemoryEvent)
         .where(MemoryEvent.workspace_id == workspace_id)
@@ -135,7 +143,9 @@ async def list_hindsight_memories(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    workspace, _ = await require_workspace_member(db, workspace_id, current_user.id)
+    workspace, _ = await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="memory:read"
+    )
     res = await hindsight_service.list_memories(
         bank_id=workspace.hindsight_bank_id,
         limit=limit,
@@ -157,7 +167,9 @@ async def get_memory_insights(
     db: AsyncSession = Depends(get_db),
 ) -> dict:
     """Synthesize workspace engineering memory insights via Hindsight reflect."""
-    workspace, _ = await require_workspace_member(db, workspace_id, current_user.id)
+    workspace, _ = await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="memory:read"
+    )
     prompt = (
         "Synthesize this engineering team's accumulated code-review memories into: "
         "(1) most recurring coding issues, (2) accepted team conventions, "

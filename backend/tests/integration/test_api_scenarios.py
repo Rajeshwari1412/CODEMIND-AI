@@ -6,12 +6,52 @@ from app.services.hindsight_service import HindsightOperationResult
 from app.services.llm_service import LLMReviewResult
 
 
-async def _register_and_login(client, name: str, email: str, password: str):
+async def _setup_admin(client, name: str, email: str, password: str):
+    resp = await client.post(
+        "/api/auth/setup-admin",
+        json={
+            "name": name,
+            "email": email,
+            "password": password,
+            "confirm_password": password,
+        },
+    )
+    assert resp.status_code == 201, resp.text
+    token = resp.json()["access_token"]
+    return {"Authorization": f"Bearer {token}"}
+
+
+async def _register_and_login(client, db_session, name: str, email: str, password: str):
+    from sqlalchemy import select
+    from app.models.entities import SystemSetting
+
+    setting = (
+        await db_session.execute(
+            select(SystemSetting).where(SystemSetting.key == "allow_public_registration")
+        )
+    ).scalar_one_or_none()
+    if setting is None:
+        db_session.add(SystemSetting(key="allow_public_registration", value={"enabled": True}))
+    else:
+        setting.value = {"enabled": True}
+    await db_session.commit()
+
     reg = await client.post(
         "/api/auth/register",
-        json={"name": name, "email": email, "password": password},
+        json={
+            "name": name,
+            "email": email,
+            "password": password,
+            "confirm_password": password,
+        },
     )
     assert reg.status_code == 201, reg.text
+    dev_url = reg.json().get("dev_verification_url") or ""
+    assert "token=" in dev_url
+    raw_token = dev_url.split("token=")[-1]
+    verify = await client.post("/api/auth/verify-email", json={"token": raw_token})
+    assert verify.status_code == 200, verify.text
+
     login = await client.post(
         "/api/auth/login",
         json={"email": email, "password": password},
@@ -22,10 +62,10 @@ async def _register_and_login(client, name: str, email: str, password: str):
 
 
 @pytest.mark.asyncio
-async def test_scenarios_1_to_10_auth_workspace_isolation_and_review(client, monkeypatch):
-    # Scenarios 1 & 2: Register & Login
-    headers_alice = await _register_and_login(client, "Alice Admin", "alice@team-a.com", "StrongPass123!")
-    headers_bob = await _register_and_login(client, "Bob Outsider", "bob@team-b.com", "StrongPass123!")
+async def test_scenarios_1_to_10_auth_workspace_isolation_and_review(client, db_session, monkeypatch):
+    # Scenarios 1 & 2: Initial Admin Setup & Verified Public User Registration/Login
+    headers_alice = await _setup_admin(client, "Alice Admin", "alice@team-a.com", "StrongPass123!")
+    headers_bob = await _register_and_login(client, db_session, "Bob Outsider", "bob@team-b.com", "StrongPass123!")
 
     # Scenario 11 (Hindsight bank creation mocked against SDK boundary)
     mock_bank = AsyncMock(
@@ -150,7 +190,7 @@ async def test_scenarios_1_to_10_auth_workspace_isolation_and_review(client, mon
 
 @pytest.mark.asyncio
 async def test_scenarios_12_to_18_feedback_retain_replay_and_conflicts(client, monkeypatch):
-    headers = await _register_and_login(client, "Reviewer One", "rev@team.com", "StrongPass123!")
+    headers = await _setup_admin(client, "Reviewer One", "rev@team.com", "StrongPass123!")
     monkeypatch.setattr(
         "app.services.hindsight_service.hindsight_service.ensure_bank",
         AsyncMock(return_value=HindsightOperationResult(success=True, status="success", reference="bank-1")),
@@ -343,7 +383,7 @@ async def test_scenarios_12_to_18_feedback_retain_replay_and_conflicts(client, m
 
 @pytest.mark.asyncio
 async def test_scenarios_19_and_20_hindsight_and_llm_outage_graceful_fallback(client, monkeypatch):
-    headers = await _register_and_login(client, "Fallback Tester", "fallback@team.com", "StrongPass123!")
+    headers = await _setup_admin(client, "Fallback Tester", "fallback@team.com", "StrongPass123!")
     monkeypatch.setattr(
         "app.services.hindsight_service.hindsight_service.ensure_bank",
         AsyncMock(return_value=HindsightOperationResult(success=False, status="unavailable", warning="Hindsight offline")),

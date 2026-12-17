@@ -26,7 +26,9 @@ async def create_feedback(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Finding not found")
 
     review = (await db.execute(select(Review).where(Review.id == finding.review_id))).scalar_one()
-    repo, workspace, member = await require_repository_access(db, review.repository_id, current_user.id)
+    repo, workspace, member = await require_repository_access(
+        db, review.repository_id, current_user.id, required_permission="reviews:submit"
+    )
 
     fb, retained, mem_ref, mem_warn = await submit_finding_feedback(
         db,
@@ -59,7 +61,9 @@ async def patch_feedback(
 
     finding = (await db.execute(select(ReviewFinding).where(ReviewFinding.id == fb.finding_id))).scalar_one()
     review = (await db.execute(select(Review).where(Review.id == finding.review_id))).scalar_one()
-    _, workspace, member = await require_repository_access(db, review.repository_id, current_user.id)
+    _, workspace, member = await require_repository_access(
+        db, review.repository_id, current_user.id, required_permission="reviews:submit"
+    )
 
     try:
         updated = await update_feedback_entry(

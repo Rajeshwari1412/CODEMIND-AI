@@ -9,8 +9,13 @@ from app.services.llm_service import LLMReviewResult
 @pytest.mark.asyncio
 async def test_e2e_memory_endpoints_and_analytics_intelligence(client, monkeypatch):
     reg = await client.post(
-        "/api/auth/register",
-        json={"name": "E2E Lead", "email": "e2e@codemind-test.com", "password": "Password123!"},
+        "/api/auth/setup-admin",
+        json={
+            "name": "E2E Lead",
+            "email": "e2e@codemind-test.com",
+            "password": "Password123!",
+            "confirm_password": "Password123!",
+        },
     )
     assert reg.status_code == 201
     headers = {"Authorization": f"Bearer {reg.json()['access_token']}"}

@@ -4,7 +4,7 @@ import uuid
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-WorkspaceRole = Literal["admin", "reviewer", "developer"]
+WorkspaceRole = Literal["admin", "team_lead", "reviewer", "developer", "viewer"]
 
 
 class WorkspaceCreate(BaseModel):

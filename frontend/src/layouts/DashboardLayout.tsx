@@ -16,14 +16,24 @@ import {
   Plus,
   Settings,
   ShieldAlert,
+  ShieldCheck,
   Sparkles,
+  UserCircle2,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { apiRequest } from '../services/api';
 
-const NAV_GROUPS = [
+const NAV_GROUPS: Array<{
+  label: string;
+  items: Array<{
+    to: string;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+    adminOnly?: boolean;
+  }>;
+}> = [
   {
     label: 'Workspace',
     items: [
@@ -54,7 +64,10 @@ const NAV_GROUPS = [
   {
     label: 'Governance',
     items: [
-      { to: '/team', label: 'Profile & Team', icon: Users },
+      { to: '/admin/users', label: 'User Management', icon: ShieldAlert, adminOnly: true },
+      { to: '/team', label: 'Team & Invites', icon: Users },
+      { to: '/profile', label: 'My Profile', icon: UserCircle2 },
+      { to: '/account-settings', label: 'Account Security', icon: ShieldCheck },
       { to: '/settings', label: 'Workspace Settings', icon: Settings },
     ],
   },
@@ -167,7 +180,9 @@ export function DashboardLayout() {
               {group.label}
             </div>
             <div className="space-y-0.5">
-              {group.items.map((item) => {
+              {group.items
+                .filter((item) => !item.adminOnly || user?.role === 'admin')
+                .map((item) => {
                 const Icon = item.icon;
                 return (
                   <NavLink

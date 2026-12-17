@@ -12,6 +12,7 @@ BACKEND_DIR = Path(__file__).resolve().parents[1]
 if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
+from app.core.rate_limit import limiter  # noqa: E402
 from app.db.base import Base  # noqa: E402
 from app.db.session import get_db  # noqa: E402
 from app.main import app  # noqa: E402
@@ -46,6 +47,8 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
 
 @pytest_asyncio.fixture()
 async def client(db_session: AsyncSession) -> AsyncGenerator[httpx.AsyncClient, None]:
+    limiter.reset()
+
     async def override_get_db() -> AsyncGenerator[AsyncSession, None]:
         yield db_session
 

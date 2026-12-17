@@ -160,7 +160,7 @@ async def create_convention(
     is_demo: bool = False,
 ) -> TeamConvention:
     effective_status = payload.status
-    if payload.status == "active" and user_role not in ("admin", "reviewer"):
+    if payload.status == "active" and user_role not in ("admin", "team_lead", "reviewer"):
         effective_status = "proposed"
 
     convention = TeamConvention(
@@ -231,8 +231,8 @@ async def update_convention(
     user_role: str,
     payload: TeamConventionUpdate,
 ) -> TeamConvention:
-    if payload.status in ("active", "superseded", "archived") and user_role not in ("admin", "reviewer"):
-        raise PermissionError("Only admins or reviewers can approve, supersede, or archive conventions.")
+    if payload.status in ("active", "superseded", "archived") and user_role not in ("admin", "team_lead", "reviewer"):
+        raise PermissionError("Only admins or team leads can approve, supersede, or archive conventions.")
 
     if payload.title is not None:
         convention.title = payload.title

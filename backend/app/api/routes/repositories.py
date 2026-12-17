@@ -20,7 +20,9 @@ async def create_repository(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> RepositoryOut:
-    workspace, _ = await require_workspace_member(db, payload.workspace_id, current_user.id)
+    workspace, _ = await require_workspace_member(
+        db, payload.workspace_id, current_user.id, required_permission="projects:manage"
+    )
 
     existing = (
         await db.execute(
@@ -88,12 +90,13 @@ async def delete_repository(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    repo, workspace, member = await require_repository_access(db, repository_id, current_user.id)
-    if member.role not in ("admin", "reviewer"):
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail="Only workspace admins or reviewers can delete repositories.",
-        )
+    repo, workspace, _ = await require_repository_access(
+        db,
+        repository_id,
+        current_user.id,
+        allowed_roles=("admin", "team_lead", "reviewer"),
+        required_permission="projects:manage",
+    )
     await record_audit(
         db,
         action="repository.deleted",

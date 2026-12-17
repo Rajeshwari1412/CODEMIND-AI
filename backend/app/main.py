@@ -5,16 +5,17 @@ import logging
 from fastapi import Depends, FastAPI, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
-from slowapi.util import get_remote_address
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.routes import (
+    admin_users,
     analytics,
     auth,
     feedback,
+    invitations,
     memory,
     repositories,
     reviews,
@@ -23,21 +24,24 @@ from app.api.routes import (
 )
 from app.core.config import get_settings
 from app.core.logging_config import configure_logging, safe_error_message
-from app.db.session import get_db
+from app.core.rate_limit import limiter
+from app.db.session import AsyncSessionLocal, get_db
+from app.services.rbac_service import ensure_rbac_seeded
 
 settings = get_settings()
 configure_logging(debug=settings.DEBUG)
 logger = logging.getLogger(__name__)
 
-limiter = Limiter(
-    key_func=get_remote_address,
-    default_limits=[f"{settings.RATE_LIMIT_PER_MINUTE}/minute"],
-)
-
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting %s (%s)", settings.APP_NAME, settings.APP_ENV)
+    try:
+        async with AsyncSessionLocal() as db:
+            await ensure_rbac_seeded(db)
+            await db.commit()
+    except Exception as exc:
+        logger.warning("Startup RBAC seed skipped: %s", safe_error_message(exc))
     yield
     logger.info("Shutting down %s", settings.APP_NAME)
 
@@ -93,6 +97,8 @@ async def health_check(db: AsyncSession = Depends(get_db)) -> dict:
 
 
 app.include_router(auth.router, prefix="/api")
+app.include_router(admin_users.router, prefix="/api")
+app.include_router(invitations.router, prefix="/api")
 app.include_router(workspaces.router, prefix="/api")
 app.include_router(repositories.router, prefix="/api")
 app.include_router(reviews.router, prefix="/api")

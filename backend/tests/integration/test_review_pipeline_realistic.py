@@ -11,11 +11,12 @@ SAMPLE_DIR = Path(__file__).resolve().parents[3] / "sample_data"
 
 async def _setup_workspace_and_repo(client, monkeypatch):
     reg = await client.post(
-        "/api/auth/register",
+        "/api/auth/setup-admin",
         json={
             "name": "Pipeline Reviewer",
             "email": "pipeline@payments-org.com",
             "password": "StrongPassword123!",
+            "confirm_password": "StrongPassword123!",
         },
     )
     assert reg.status_code == 201, reg.text

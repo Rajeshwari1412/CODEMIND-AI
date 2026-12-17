@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.api.deps import get_current_user, require_workspace_member
+from app.api.deps import get_current_user, require_system_permission, require_workspace_member
 from app.db.session import get_db
 from app.models.entities import User, Workspace, WorkspaceMember
 from app.schemas.workspace import (
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/workspaces", tags=["Workspaces"])
 @router.post("", response_model=WorkspaceOut, status_code=status.HTTP_201_CREATED)
 async def create_workspace(
     payload: WorkspaceCreate,
-    current_user: User = Depends(get_current_user),
+    current_user: User = Depends(require_system_permission("projects:manage")),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceOut:
     ws_id = uuid.uuid4()
@@ -138,7 +138,13 @@ async def add_workspace_member(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> WorkspaceMemberOut:
-    workspace, _ = await require_workspace_member(db, workspace_id, current_user.id, allowed_roles=("admin",))
+    workspace, _ = await require_workspace_member(
+        db,
+        workspace_id,
+        current_user.id,
+        allowed_roles=("admin",),
+        required_permission="users:manage",
+    )
     target_user = (await db.execute(select(User).where(User.email == payload.email.lower()))).scalar_one_or_none()
     if target_user is None:
         raise HTTPException(

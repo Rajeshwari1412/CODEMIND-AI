@@ -48,6 +48,32 @@ class Settings(BaseSettings):
     MAX_UPLOAD_SIZE_BYTES: int = 524288  # 512 KB
     MAX_CODE_CHARS: int = 60000
     RATE_LIMIT_PER_MINUTE: int = 60
+    LOGIN_RATE_LIMIT: str = "5/minute"
+    AUTH_COOKIE_NAME: str = "codemind_session"
+    CSRF_COOKIE_NAME: str = "codemind_csrf"
+    COOKIE_SECURE: bool = False
+    INVITATION_EXPIRE_HOURS: int = 72
+    EMAIL_VERIFICATION_EXPIRE_HOURS: int = 24
+    PASSWORD_RESET_EXPIRE_MINUTES: int = 30
+    FRONTEND_BASE_URL: str = "http://localhost:5173"
+
+    # Email Delivery (smtp or outbox for local development)
+    EMAIL_DELIVERY_MODE: str = "outbox"
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USERNAME: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_FROM_EMAIL: str = "noreply@codemind.local"
+    SMTP_FROM_NAME: str = "CodeMind AI"
+    SMTP_USE_TLS: bool = True
+
+    @property
+    def is_cookie_secure(self) -> bool:
+        return self.COOKIE_SECURE or self.APP_ENV.lower() == "production"
+
+    @property
+    def is_smtp_configured(self) -> bool:
+        return bool(self.SMTP_HOST and self.SMTP_FROM_EMAIL)
 
     @property
     def cors_origins_list(self) -> List[str]:

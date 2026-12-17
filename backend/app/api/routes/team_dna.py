@@ -33,7 +33,9 @@ async def get_team_dna(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> List[TeamConventionOut]:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="team_dna:read"
+    )
     rows = await list_workspace_conventions(
         db,
         workspace_id,
@@ -54,7 +56,9 @@ async def get_team_dna_lessons(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="team_dna:read"
+    )
     return await get_team_dna_feedback_lessons(db, workspace_id, repository_id=repository_id)
 
 
@@ -64,7 +68,9 @@ async def add_team_convention(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> TeamConventionOut:
-    workspace, member = await require_workspace_member(db, payload.workspace_id, current_user.id)
+    workspace, member = await require_workspace_member(
+        db, payload.workspace_id, current_user.id, required_permission="team_dna:manage"
+    )
     conv = await create_convention(
         db,
         workspace=workspace,
@@ -88,7 +94,9 @@ async def patch_team_convention(
     if conv is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Convention not found")
 
-    workspace, member = await require_workspace_member(db, conv.workspace_id, current_user.id)
+    workspace, member = await require_workspace_member(
+        db, conv.workspace_id, current_user.id, required_permission="team_dna:manage"
+    )
     try:
         updated = await update_convention(
             db,
@@ -110,5 +118,7 @@ async def get_convention_conflicts(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    await require_workspace_member(db, workspace_id, current_user.id)
+    await require_workspace_member(
+        db, workspace_id, current_user.id, required_permission="team_dna:read"
+    )
     return await detect_convention_conflicts(db, workspace_id)

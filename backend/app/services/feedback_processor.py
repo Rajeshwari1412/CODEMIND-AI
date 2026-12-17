@@ -33,7 +33,7 @@ async def submit_finding_feedback(
     Record developer/reviewer feedback in PostgreSQL, enforce memory reliability rules,
     retain lesson in Hindsight, and optionally promote verified acceptance to TeamConvention.
     """
-    can_verify = user_role in ("admin", "reviewer")
+    can_verify = user_role in ("admin", "team_lead", "reviewer")
     is_verified = bool(payload.mark_verified and can_verify)
     confirmation_requested = bool(payload.request_confirmation or (payload.mark_verified and not can_verify))
 
@@ -192,8 +192,8 @@ async def update_feedback_entry(
     if payload.confirmation_requested is not None:
         feedback.confirmation_requested = payload.confirmation_requested
     if payload.is_verified is not None:
-        if payload.is_verified and user_role not in ("admin", "reviewer"):
-            raise PermissionError("Only admins or reviewers can mark feedback as verified.")
+        if payload.is_verified and user_role not in ("admin", "team_lead", "reviewer"):
+            raise PermissionError("Only admins or team leads can mark feedback as verified.")
         feedback.is_verified = payload.is_verified
         feedback.verified_by = user_id if payload.is_verified else None
         if payload.is_verified:
