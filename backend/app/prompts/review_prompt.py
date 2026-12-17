@@ -16,9 +16,30 @@ You MUST obey these strict rules:
 7. Respond ONLY with valid JSON matching the exact schema requested. No markdown fences outside JSON."""
 
 
+MAX_PROMPT_MEMORIES = 10
+MAX_MEMORY_TEXT_CHARS = 320
+
+
 def format_numbered_code(code: str) -> str:
     lines = code.splitlines()
     return "\n".join(f"{idx}: {line}" for idx, line in enumerate(lines, start=1))
+
+
+def _compact_memories_for_prompt(recalled_memories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Project recalled Hindsight items to compact fields so prompts stay within provider TPM budgets."""
+    compact: List[Dict[str, Any]] = []
+    for mem in recalled_memories[:MAX_PROMPT_MEMORIES]:
+        text = str(mem.get("text") or "").strip()
+        if len(text) > MAX_MEMORY_TEXT_CHARS:
+            text = text[: MAX_MEMORY_TEXT_CHARS - 3].rstrip() + "..."
+        compact.append(
+            {
+                "id": mem.get("id"),
+                "type": mem.get("type") or "experience",
+                "text": text,
+            }
+        )
+    return compact
 
 
 def build_review_user_prompt(
@@ -33,11 +54,18 @@ def build_review_user_prompt(
 ) -> str:
     numbered_code = format_numbered_code(code)
 
-    static_section = json.dumps(static_findings, indent=2) if static_findings else "[]"
+    static_section = (
+        json.dumps(static_findings, separators=(",", ":")) if static_findings else "[]"
+    )
 
     if use_memory:
-        memories_section = json.dumps(recalled_memories, indent=2) if recalled_memories else "[]"
-        conventions_section = json.dumps(team_conventions, indent=2) if team_conventions else "[]"
+        compact_memories = _compact_memories_for_prompt(recalled_memories)
+        memories_section = (
+            json.dumps(compact_memories, separators=(",", ":")) if compact_memories else "[]"
+        )
+        conventions_section = (
+            json.dumps(team_conventions, separators=(",", ":")) if team_conventions else "[]"
+        )
         memory_block = f"""
 <HINDSIGHT_RECALLED_MEMORIES>
 {memories_section}
