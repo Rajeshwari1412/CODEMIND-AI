@@ -156,9 +156,9 @@ python ../scripts/run_benchmark.py
 
 ## 13. Team Member Credits
 
-- **Member 1** (`[Name Placeholder]` — Backend, Hindsight Integration & Static Analysis) — [content/member-1/](content/member-1/)
-- **Member 2** (`[Name Placeholder]` — Frontend Architecture, Memory Replay Lab & Visualizations) — [content/member-2/](content/member-2/)
-- **Member 3** (`[Name Placeholder]` — QA Testing, 20-Case Benchmark, Security & DevOps) — [content/member-3/](content/member-3/)
+- **Member 1** (`[Perumalla Raju]` — Backend, Hindsight Integration & Static Analysis) — [content/member-1/](content/member-1/)
+- **Member 2** (`[Kotoju Rajeshwari]` — Frontend Architecture, Memory Replay Lab & Visualizations) — [content/member-2/](content/member-2/)
+- **Member 3** (`[Gunaganti Sachitha]` — QA Testing, 20-Case Benchmark, Security & DevOps) — [content/member-3/](content/member-3/)
 
 ## 14. Documentation Index
 
