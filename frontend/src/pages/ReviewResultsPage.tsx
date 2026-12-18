@@ -18,11 +18,16 @@ import {
   SourceTypeBadge,
   StatusBanner,
 } from '../components/ui';
+import { useAuth } from '../hooks/useAuth';
 import { apiRequest } from '../services/api';
 import { FeedbackSummary, Review, ReviewFinding } from '../types';
 
 export function ReviewResultsPage() {
   const { reviewId } = useParams<{ reviewId: string }>();
+  const { hasPermission } = useAuth();
+  const canSubmitFeedback = hasPermission('reviews:submit');
+  const canVerifyFeedback = hasPermission('reviews:feedback_verify');
+  const canManageTeamDna = hasPermission('team_dna:manage');
   const [review, setReview] = useState<Review | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -61,7 +66,7 @@ export function ReviewResultsPage() {
     setDecision(mode);
     setReason('');
     setCorrectedContent(finding.suggested_fix || '');
-    setMarkVerified(mode === 'accepted');
+    setMarkVerified(mode === 'accepted' && canVerifyFeedback);
     setPromoteConvention(false);
   };
 
@@ -288,35 +293,37 @@ export function ReviewResultsPage() {
               )}
 
               {/* Feedback Action Buttons */}
-              <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap gap-2">
-                <button
-                  onClick={() => openFeedback(finding, 'accepted')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-300 text-xs font-medium"
-                >
-                  <Check className="w-3.5 h-3.5" /> Accept & Retain
-                </button>
-                <button
-                  onClick={() => openFeedback(finding, 'rejected')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/30 text-rose-300 text-xs font-medium"
-                >
-                  <X className="w-3.5 h-3.5" /> Reject with Reason
-                </button>
-                <button
-                  onClick={() => openFeedback(finding, 'corrected')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/30 text-indigo-300 text-xs font-medium"
-                >
-                  <Edit3 className="w-3.5 h-3.5" /> Correct Guidance
-                </button>
-                <button
-                  onClick={() => openFeedback(finding, 'confirmation_requested')}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/30 text-amber-300 text-xs font-medium"
-                >
-                  <HelpCircle className="w-3.5 h-3.5" /> Request Reviewer Confirmation
-                </button>
-              </div>
+              {canSubmitFeedback && (
+                <div className="mt-4 pt-3 border-t border-slate-800/80 flex flex-wrap gap-2">
+                  <button
+                    onClick={() => openFeedback(finding, 'accepted')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600/15 hover:bg-emerald-600/25 border border-emerald-500/30 text-emerald-300 text-xs font-medium"
+                  >
+                    <Check className="w-3.5 h-3.5" /> Accept & Retain
+                  </button>
+                  <button
+                    onClick={() => openFeedback(finding, 'rejected')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-rose-600/15 hover:bg-rose-600/25 border border-rose-500/30 text-rose-300 text-xs font-medium"
+                  >
+                    <X className="w-3.5 h-3.5" /> Reject with Reason
+                  </button>
+                  <button
+                    onClick={() => openFeedback(finding, 'corrected')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600/15 hover:bg-indigo-600/25 border border-indigo-500/30 text-indigo-300 text-xs font-medium"
+                  >
+                    <Edit3 className="w-3.5 h-3.5" /> Correct Guidance
+                  </button>
+                  <button
+                    onClick={() => openFeedback(finding, 'confirmation_requested')}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600/15 hover:bg-amber-600/25 border border-amber-500/30 text-amber-300 text-xs font-medium"
+                  >
+                    <HelpCircle className="w-3.5 h-3.5" /> Request Reviewer Confirmation
+                  </button>
+                </div>
+              )}
 
               {/* Inline Feedback Form */}
-              {activeFindingId === finding.id && (
+              {canSubmitFeedback && activeFindingId === finding.id && (
                 <div className="mt-4 p-4 rounded-xl bg-[#090d16] border border-slate-700 space-y-3">
                   <div className="text-xs font-semibold text-slate-200 uppercase">
                     Submit Feedback: {decision.replace('_', ' ')}
@@ -347,15 +354,17 @@ export function ReviewResultsPage() {
                     </div>
                   )}
                   <div className="flex flex-wrap items-center gap-4 text-xs text-slate-300">
-                    <label className="inline-flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={markVerified}
-                        onChange={(e) => setMarkVerified(e.target.checked)}
-                      />
-                      Mark as verified (Reviewer/Admin)
-                    </label>
-                    {(decision === 'accepted' || decision === 'corrected') && (
+                    {canVerifyFeedback && (
+                      <label className="inline-flex items-center gap-2">
+                        <input
+                          type="checkbox"
+                          checked={markVerified}
+                          onChange={(e) => setMarkVerified(e.target.checked)}
+                        />
+                        Mark as verified (Team Lead / Admin)
+                      </label>
+                    )}
+                    {canManageTeamDna && (decision === 'accepted' || decision === 'corrected') && (
                       <label className="inline-flex items-center gap-2">
                         <input
                           type="checkbox"

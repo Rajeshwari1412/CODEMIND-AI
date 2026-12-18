@@ -32,6 +32,7 @@ const NAV_GROUPS: Array<{
     label: string;
     icon: React.ComponentType<{ className?: string }>;
     adminOnly?: boolean;
+    permission?: string;
   }>;
 }> = [
   {
@@ -39,7 +40,7 @@ const NAV_GROUPS: Array<{
     items: [
       { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
       { to: '/repositories', label: 'Repositories', icon: FolderGit2 },
-      { to: '/review', label: 'Code Review', icon: Code2 },
+      { to: '/review', label: 'Code Review', icon: Code2, permission: 'reviews:submit' },
       { to: '/reviews', label: 'Review History', icon: Activity },
     ],
   },
@@ -74,7 +75,8 @@ const NAV_GROUPS: Array<{
 ];
 
 export function DashboardLayout() {
-  const { user, workspaces, activeWorkspace, setActiveWorkspaceId, refreshWorkspaces, logout } = useAuth();
+  const { user, workspaces, activeWorkspace, setActiveWorkspaceId, refreshWorkspaces, logout, hasPermission } = useAuth();
+  const canManageProjects = hasPermission('projects:manage');
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [showNewWsModal, setShowNewWsModal] = useState(false);
@@ -137,13 +139,15 @@ export function DashboardLayout() {
           <span className="text-[11px] font-medium uppercase tracking-wider text-slate-400">
             Workspace
           </span>
-          <button
-            onClick={() => setShowNewWsModal(true)}
-            className="text-xs text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
-            title="Create Workspace"
-          >
-            <Plus className="w-3.5 h-3.5" /> New
-          </button>
+          {canManageProjects && (
+            <button
+              onClick={() => setShowNewWsModal(true)}
+              className="text-xs text-indigo-400 hover:text-indigo-300 inline-flex items-center gap-1"
+              title="Create Workspace"
+            >
+              <Plus className="w-3.5 h-3.5" /> New
+            </button>
+          )}
         </div>
         {workspaces.length > 0 ? (
           <select
@@ -157,13 +161,17 @@ export function DashboardLayout() {
               </option>
             ))}
           </select>
-        ) : (
+        ) : canManageProjects ? (
           <button
             onClick={() => setShowNewWsModal(true)}
             className="w-full py-1.5 px-2.5 rounded-lg bg-indigo-600/20 border border-indigo-500/40 text-indigo-300 text-xs font-medium hover:bg-indigo-600/30"
           >
             + Create First Workspace
           </button>
+        ) : (
+          <div className="text-[11px] text-slate-500 py-1">
+            No workspace assigned yet.
+          </div>
         )}
         {activeWorkspace && (
           <div className="mt-1.5 text-[10px] font-mono text-slate-500 truncate">
@@ -181,7 +189,11 @@ export function DashboardLayout() {
             </div>
             <div className="space-y-0.5">
               {group.items
-                .filter((item) => !item.adminOnly || user?.role === 'admin')
+                .filter(
+                  (item) =>
+                    (!item.adminOnly || user?.role === 'admin') &&
+                    (!item.permission || hasPermission(item.permission))
+                )
                 .map((item) => {
                 const Icon = item.icon;
                 return (
@@ -210,7 +222,14 @@ export function DashboardLayout() {
       {/* User Footer */}
       <div className="p-3 border-t border-slate-800/80 flex items-center justify-between gap-2">
         <div className="min-w-0">
-          <div className="text-xs font-medium text-slate-200 truncate">{user?.name}</div>
+          <div className="flex items-center gap-1.5">
+            <span className="text-xs font-medium text-slate-200 truncate">{user?.name}</span>
+            {user?.role && (
+              <span className="px-1.5 py-0.5 rounded bg-indigo-500/15 border border-indigo-500/30 text-[10px] font-mono uppercase text-indigo-300 shrink-0">
+                {user.role.replace('_', ' ')}
+              </span>
+            )}
+          </div>
           <div className="text-[11px] text-slate-500 truncate">{user?.email}</div>
         </div>
         <button

@@ -32,7 +32,8 @@ interface FeedbackLesson {
 }
 
 export function TeamDnaPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canManageTeamDna = hasPermission('team_dna:manage');
   const [conventions, setConventions] = useState<TeamConvention[]>([]);
   const [repos, setRepos] = useState<Repository[]>([]);
   const [acceptedLessons, setAcceptedLessons] = useState<FeedbackLesson[]>([]);
@@ -190,74 +191,84 @@ export function TeamDnaPage() {
       )}
 
       {/* Add Convention */}
-      <Card className="p-5 mb-6">
-        <h2 className="text-sm font-semibold text-slate-200 mb-3">
-          Add Convention / Architecture Decision
-        </h2>
-        <form onSubmit={handleCreate} className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
-            <input
-              type="text"
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Convention title (e.g. Always use parameterized SQL)"
-              className="md:col-span-2 bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
-            />
-            <select
-              value={topic}
-              onChange={(e) => setTopic(e.target.value)}
-              className="bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
-            >
-              <option value="security">Security</option>
-              <option value="architecture">Architecture</option>
-              <option value="error_handling">Error Handling</option>
-              <option value="maintainability">Maintainability</option>
-              <option value="team_conventions">Team Conventions</option>
-              <option value="performance">Performance</option>
-              <option value="code_quality">Code Quality</option>
-            </select>
-            <select
-              value={targetRepoId}
-              onChange={(e) => setTargetRepoId(e.target.value)}
-              className="bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
-            >
-              <option value="">Workspace-wide</option>
-              {repos.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.name}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-3">
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
-            >
-              <option value="python">Python</option>
-              <option value="typescript">TypeScript</option>
-            </select>
-            <input
-              type="text"
-              required
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              placeholder="Rule details, implementation preference, and rationale..."
-              className="flex-1 bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
-            />
-            <button
-              type="submit"
-              disabled={creating}
-              className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-50"
-            >
-              <Plus className="w-4 h-4" />
-              {creating ? 'Saving...' : 'Add & Retain Convention'}
-            </button>
-          </div>
-        </form>
-      </Card>
+      {canManageTeamDna ? (
+        <Card className="p-5 mb-6">
+          <h2 className="text-sm font-semibold text-slate-200 mb-3">
+            Add Convention / Architecture Decision
+          </h2>
+          <form onSubmit={handleCreate} className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+              <input
+                type="text"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="Convention title (e.g. Always use parameterized SQL)"
+                className="md:col-span-2 bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
+              />
+              <select
+                value={topic}
+                onChange={(e) => setTopic(e.target.value)}
+                className="bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
+              >
+                <option value="security">Security</option>
+                <option value="architecture">Architecture</option>
+                <option value="error_handling">Error Handling</option>
+                <option value="maintainability">Maintainability</option>
+                <option value="team_conventions">Team Conventions</option>
+                <option value="performance">Performance</option>
+                <option value="code_quality">Code Quality</option>
+              </select>
+              <select
+                value={targetRepoId}
+                onChange={(e) => setTargetRepoId(e.target.value)}
+                className="bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
+              >
+                <option value="">Workspace-wide</option>
+                {repos.map((r) => (
+                  <option key={r.id} value={r.id}>
+                    {r.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="flex flex-col sm:flex-row gap-3">
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
+              >
+                <option value="python">Python</option>
+                <option value="typescript">TypeScript</option>
+              </select>
+              <input
+                type="text"
+                required
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Rule details, implementation preference, and rationale..."
+                className="flex-1 bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100"
+              />
+              <button
+                type="submit"
+                disabled={creating}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-50"
+              >
+                <Plus className="w-4 h-4" />
+                {creating ? 'Saving...' : 'Add & Retain Convention'}
+              </button>
+            </div>
+          </form>
+        </Card>
+      ) : (
+        <div className="mb-6">
+          <StatusBanner
+            tone="info"
+            title="Read-Only Team DNA"
+            message="You can browse and filter team conventions and lessons. Creating, approving, or superseding rules requires Team Lead or Admin access."
+          />
+        </div>
+      )}
 
       {/* Filters: Repository, Language, Topic, Status, Date */}
       <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 mb-5">
@@ -363,40 +374,42 @@ export function TeamDnaPage() {
                       <h3 className="text-base font-semibold text-white">{conv.title}</h3>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <button
-                        onClick={() => startEdit(conv)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 text-slate-200 text-xs hover:bg-slate-700"
-                      >
-                        <Edit3 className="w-3.5 h-3.5" /> Update
-                      </button>
-                      {conv.status !== 'active' && (
+                    {canManageTeamDna && (
+                      <div className="flex flex-wrap items-center gap-2">
                         <button
-                          onClick={() => updateStatus(conv.id, 'active', 'Approved by authorized member')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600/20 text-emerald-300 text-xs hover:bg-emerald-600/30"
+                          onClick={() => startEdit(conv)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 text-slate-200 text-xs hover:bg-slate-700"
                         >
-                          <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                          <Edit3 className="w-3.5 h-3.5" /> Update
                         </button>
-                      )}
-                      {conv.status === 'active' && (
-                        <button
-                          onClick={() =>
-                            updateStatus(conv.id, 'superseded', 'Superseded by newer team rule')
-                          }
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600/20 text-amber-300 text-xs hover:bg-amber-600/30"
-                        >
-                          <RefreshCw className="w-3.5 h-3.5" /> Supersede
-                        </button>
-                      )}
-                      {conv.status !== 'archived' && (
-                        <button
-                          onClick={() => updateStatus(conv.id, 'archived', 'Archived from active Team DNA')}
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 text-slate-300 text-xs hover:bg-slate-700"
-                        >
-                          <Archive className="w-3.5 h-3.5" /> Archive
-                        </button>
-                      )}
-                    </div>
+                        {conv.status !== 'active' && (
+                          <button
+                            onClick={() => updateStatus(conv.id, 'active', 'Approved by authorized member')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-emerald-600/20 text-emerald-300 text-xs hover:bg-emerald-600/30"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" /> Approve
+                          </button>
+                        )}
+                        {conv.status === 'active' && (
+                          <button
+                            onClick={() =>
+                              updateStatus(conv.id, 'superseded', 'Superseded by newer team rule')
+                            }
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-amber-600/20 text-amber-300 text-xs hover:bg-amber-600/30"
+                          >
+                            <RefreshCw className="w-3.5 h-3.5" /> Supersede
+                          </button>
+                        )}
+                        {conv.status !== 'archived' && (
+                          <button
+                            onClick={() => updateStatus(conv.id, 'archived', 'Archived from active Team DNA')}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 text-slate-300 text-xs hover:bg-slate-700"
+                          >
+                            <Archive className="w-3.5 h-3.5" /> Archive
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
 
                   {editingId === conv.id ? (

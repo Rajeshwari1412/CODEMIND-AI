@@ -22,7 +22,9 @@ def get_invoice(customer_id: str):
 `;
 
 export function CodeReviewPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canSubmitReview = hasPermission('reviews:submit');
+  const canManageProjects = hasPermission('projects:manage');
   const navigate = useNavigate();
   const [repos, setRepos] = useState<Repository[]>([]);
   const [repoId, setRepoId] = useState('');
@@ -91,6 +93,29 @@ export function CodeReviewPage() {
     }
   };
 
+  if (!canSubmitReview) {
+    return (
+      <div className="space-y-4">
+        <PageHeader
+          title="Intelligent Code Review"
+          subtitle="Runs Ruff + Bandit static analysis, recalls Hindsight team memories, and generates structured recommendations"
+        />
+        <StatusBanner
+          tone="warning"
+          title="Read-Only Access"
+          message="Your current role does not include permission to submit new code reviews. You can inspect past reviews in Review History."
+        />
+        <button
+          type="button"
+          onClick={() => navigate('/reviews')}
+          className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+        >
+          View Review History
+        </button>
+      </div>
+    );
+  }
+
   if (!activeWorkspace) {
     return (
       <EmptyState
@@ -120,12 +145,14 @@ export function CodeReviewPage() {
           title="Register a repository first"
           description="Code reviews belong to a repository inside your workspace so Hindsight memories stay scoped accurately."
           action={
-            <button
-              onClick={() => navigate('/repositories')}
-              className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium"
-            >
-              Go to Repositories
-            </button>
+            canManageProjects ? (
+              <button
+                onClick={() => navigate('/repositories')}
+                className="px-4 py-2 rounded-lg bg-indigo-600 text-white text-xs font-medium"
+              >
+                Go to Repositories
+              </button>
+            ) : undefined
           }
         />
       ) : (

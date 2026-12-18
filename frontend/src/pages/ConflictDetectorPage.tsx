@@ -24,7 +24,8 @@ interface ConventionConflict {
 }
 
 export function ConflictDetectorPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canManageTeamDna = hasPermission('team_dna:manage');
   const [conflicts, setConflicts] = useState<ConventionConflict[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -133,7 +134,7 @@ export function ConflictDetectorPage() {
                   <div className="text-[11px] text-slate-500 mt-0.5">
                     {new Date(c.left_decision.date).toLocaleString()}
                   </div>
-                  {c.conflict_type === 'contradictory_rules' && (
+                  {canManageTeamDna && c.conflict_type === 'contradictory_rules' && (
                     <button
                       onClick={() => handleSupersede(c.left_decision.id, c.left_decision.title)}
                       className="mt-2 px-2.5 py-1 rounded bg-amber-600/20 text-amber-300 hover:bg-amber-600/30 text-[11px]"
@@ -152,7 +153,7 @@ export function ConflictDetectorPage() {
                     <div className="text-[11px] text-slate-500 mt-0.5">
                       {new Date(c.right_decision.date).toLocaleString()}
                     </div>
-                    {c.conflict_type === 'contradictory_rules' && (
+                    {canManageTeamDna && c.conflict_type === 'contradictory_rules' && (
                       <button
                         onClick={() =>
                           handleSupersede(c.right_decision!.id, c.right_decision!.title)

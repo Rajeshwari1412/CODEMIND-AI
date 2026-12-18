@@ -6,7 +6,8 @@ import { apiRequest } from '../services/api';
 import { Repository } from '../types';
 
 export function RepositoriesPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canManageProjects = hasPermission('projects:manage');
   const [repos, setRepos] = useState<Repository[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -93,51 +94,61 @@ export function RepositoriesPage() {
         </div>
       )}
 
-      <Card className="p-5 mb-6">
-        <h2 className="text-sm font-semibold text-slate-200 mb-3">Register Repository</h2>
-        <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Repository Name</label>
-            <input
-              type="text"
-              required
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="payments-api"
-              className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Language</label>
-            <select
-              value={language}
-              onChange={(e) => setLanguage(e.target.value)}
-              className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+      {canManageProjects ? (
+        <Card className="p-5 mb-6">
+          <h2 className="text-sm font-semibold text-slate-200 mb-3">Register Repository</h2>
+          <form onSubmit={handleCreate} className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end">
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Repository Name</label>
+              <input
+                type="text"
+                required
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="payments-api"
+                className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Language</label>
+              <select
+                value={language}
+                onChange={(e) => setLanguage(e.target.value)}
+                className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+              >
+                <option value="python">Python</option>
+                <option value="typescript">TypeScript</option>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs text-slate-400 mb-1">Repository URL (optional)</label>
+              <input
+                type="url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="https://github.com/org/repo"
+                className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
+              />
+            </div>
+            <button
+              type="submit"
+              disabled={saving}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium disabled:opacity-50"
             >
-              <option value="python">Python</option>
-              <option value="typescript">TypeScript</option>
-            </select>
-          </div>
-          <div>
-            <label className="block text-xs text-slate-400 mb-1">Repository URL (optional)</label>
-            <input
-              type="url"
-              value={url}
-              onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://github.com/org/repo"
-              className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-sm text-slate-100 focus:outline-none focus:border-indigo-500"
-            />
-          </div>
-          <button
-            type="submit"
-            disabled={saving}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-sm font-medium disabled:opacity-50"
-          >
-            <Plus className="w-4 h-4" />
-            {saving ? 'Adding...' : 'Add Repository'}
-          </button>
-        </form>
-      </Card>
+              <Plus className="w-4 h-4" />
+              {saving ? 'Adding...' : 'Add Repository'}
+            </button>
+          </form>
+        </Card>
+      ) : (
+        <div className="mb-6">
+          <StatusBanner
+            tone="info"
+            title="Read-Only Repository Directory"
+            message="Team Leads and Admins can register or remove repositories in this workspace."
+          />
+        </div>
+      )}
 
       {loading ? (
         <LoadingState />
@@ -168,14 +179,16 @@ export function RepositoriesPage() {
                   Added {new Date(repo.created_at).toLocaleDateString()}
                 </p>
               </div>
-              <div className="mt-4 pt-3 border-t border-slate-800/80 flex justify-end">
-                <button
-                  onClick={() => handleDelete(repo.id)}
-                  className="inline-flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300"
-                >
-                  <Trash2 className="w-3.5 h-3.5" /> Remove
-                </button>
-              </div>
+              {canManageProjects && (
+                <div className="mt-4 pt-3 border-t border-slate-800/80 flex justify-end">
+                  <button
+                    onClick={() => handleDelete(repo.id)}
+                    className="inline-flex items-center gap-1.5 text-xs text-rose-400 hover:text-rose-300"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" /> Remove
+                  </button>
+                </div>
+              )}
             </Card>
           ))}
         </div>

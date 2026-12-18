@@ -6,7 +6,9 @@ import { apiRequest } from '../services/api';
 import { MemoryEvent, RecalledMemory } from '../types';
 
 export function MemoryExplorerPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canManageMemory = hasPermission('memory:manage');
+  const canReadMemory = hasPermission('memory:read');
   const [events, setEvents] = useState<MemoryEvent[]>([]);
   const [memories, setMemories] = useState<Array<{ id: string; text: string; type: string; tags?: string[] }>>([]);
   const [memoryWarning, setMemoryWarning] = useState('');
@@ -151,37 +153,44 @@ export function MemoryExplorerPage() {
             <Plus className="w-4 h-4 text-emerald-400" />
             <h2 className="text-sm font-semibold text-slate-200">Retain Engineering Memory</h2>
           </div>
-          <form onSubmit={handleRetain} className="space-y-3">
-            <select
-              value={retainTopic}
-              onChange={(e) => setRetainTopic(e.target.value)}
-              className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
-            >
-              <option value="team_convention">Team Convention</option>
-              <option value="security">Security Lesson</option>
-              <option value="architecture">Architecture Decision</option>
-              <option value="verified_fix">Verified Fix</option>
-            </select>
-            <textarea
-              rows={3}
-              required
-              value={retainText}
-              onChange={(e) => setRetainText(e.target.value)}
-              placeholder="e.g. Payments API requires parameterized SQLAlchemy queries and Pydantic v2 validation for all endpoints."
-              className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
-            />
-            <button
-              type="submit"
-              disabled={retaining}
-              className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-50"
-            >
-              {retaining ? 'Retaining...' : 'Retain to Hindsight'}
-            </button>
-          </form>
+          {canManageMemory ? (
+            <form onSubmit={handleRetain} className="space-y-3">
+              <select
+                value={retainTopic}
+                onChange={(e) => setRetainTopic(e.target.value)}
+                className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
+              >
+                <option value="team_convention">Team Convention</option>
+                <option value="security">Security Lesson</option>
+                <option value="architecture">Architecture Decision</option>
+                <option value="verified_fix">Verified Fix</option>
+              </select>
+              <textarea
+                rows={3}
+                required
+                value={retainText}
+                onChange={(e) => setRetainText(e.target.value)}
+                placeholder="e.g. Payments API requires parameterized SQLAlchemy queries and Pydantic v2 validation for all endpoints."
+                className="w-full bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
+              />
+              <button
+                type="submit"
+                disabled={retaining}
+                className="px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-medium disabled:opacity-50"
+              >
+                {retaining ? 'Retaining...' : 'Retain to Hindsight'}
+              </button>
+            </form>
+          ) : (
+            <p className="text-xs text-slate-400">
+              Retaining manual workspace memories is restricted to Team Leads and Admins.
+            </p>
+          )}
         </Card>
 
         {/* Recall */}
-        <Card className="p-5">
+        {canReadMemory && (
+          <Card className="p-5">
           <div className="flex items-center gap-2 mb-3">
             <Search className="w-4 h-4 text-indigo-400" />
             <h2 className="text-sm font-semibold text-slate-200">Recall Relevant Memories</h2>
@@ -216,6 +225,7 @@ export function MemoryExplorerPage() {
             )}
           </div>
         </Card>
+        )}
       </div>
 
       {/* Reflect */}
@@ -224,22 +234,28 @@ export function MemoryExplorerPage() {
           <Sparkles className="w-4 h-4 text-violet-400" />
           <h2 className="text-sm font-semibold text-slate-200">Hindsight Reflect (Synthesized Insights)</h2>
         </div>
-        <form onSubmit={handleReflect} className="flex flex-col sm:flex-row gap-2 mb-3">
-          <input
-            type="text"
-            required
-            value={reflectQuery}
-            onChange={(e) => setReflectQuery(e.target.value)}
-            className="flex-1 bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
-          />
-          <button
-            type="submit"
-            disabled={reflecting}
-            className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium disabled:opacity-50"
-          >
-            {reflecting ? 'Synthesizing...' : 'Run Reflect'}
-          </button>
-        </form>
+        {canManageMemory ? (
+          <form onSubmit={handleReflect} className="flex flex-col sm:flex-row gap-2 mb-3">
+            <input
+              type="text"
+              required
+              value={reflectQuery}
+              onChange={(e) => setReflectQuery(e.target.value)}
+              className="flex-1 bg-[#090d16] border border-slate-700 rounded-lg px-3 py-2 text-xs text-slate-100"
+            />
+            <button
+              type="submit"
+              disabled={reflecting}
+              className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-xs font-medium disabled:opacity-50"
+            >
+              {reflecting ? 'Synthesizing...' : 'Run Reflect'}
+            </button>
+          </form>
+        ) : (
+          <p className="text-xs text-slate-400 mb-2">
+            Triggering new Hindsight synthesis runs requires Team Lead or Admin access.
+          </p>
+        )}
         {reflectionText && (
           <div className="p-4 rounded-lg bg-[#090d16] border border-slate-800 text-xs text-slate-200 whitespace-pre-wrap leading-relaxed">
             {reflectionText}

@@ -16,7 +16,8 @@ import { apiRequest } from '../services/api';
 import { ReplayComparison, Review, ReviewListItem } from '../types';
 
 export function MemoryReplayLabPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canRunReplay = hasPermission('replay:run');
   const [searchParams] = useSearchParams();
   const [reviews, setReviews] = useState<ReviewListItem[]>([]);
   const [selectedReviewId, setSelectedReviewId] = useState(searchParams.get('reviewId') || '');
@@ -104,6 +105,16 @@ export function MemoryReplayLabPage() {
         </div>
       )}
 
+      {!canRunReplay && (
+        <div className="mb-5">
+          <StatusBanner
+            tone="info"
+            title="Read-Only Replay Viewer"
+            message="You can inspect stored Mode A vs Mode B comparisons. Running new replays requires Developer, Team Lead, or Admin permission."
+          />
+        </div>
+      )}
+
       <Card className="p-5 mb-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
           <div className="flex-1">
@@ -122,26 +133,32 @@ export function MemoryReplayLabPage() {
               ))}
             </select>
           </div>
-          <button
-            onClick={handleRunReplay}
-            disabled={running || !selectedReviewId}
-            className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-50 shrink-0"
-          >
-            <Play className="w-4 h-4" />
-            {running ? 'Running Mode A & Mode B...' : 'Run Replay Comparison'}
-          </button>
+          {canRunReplay && (
+            <button
+              onClick={handleRunReplay}
+              disabled={running || !selectedReviewId}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium disabled:opacity-50 shrink-0"
+            >
+              <Play className="w-4 h-4" />
+              {running ? 'Running Mode A & Mode B...' : 'Run Replay Comparison'}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800/80">
-          <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={customCodeMode}
-              onChange={(e) => setCustomCodeMode(e.target.checked)}
-            />
-            <Code2 className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Edit / Test Custom Code Snippet in Replay</span>
-          </label>
+          {canRunReplay ? (
+            <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={customCodeMode}
+                onChange={(e) => setCustomCodeMode(e.target.checked)}
+              />
+              <Code2 className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Edit / Test Custom Code Snippet in Replay</span>
+            </label>
+          ) : (
+            <span className="text-xs text-slate-400">Stored comparison history</span>
+          )}
 
           {comparisons.length > 1 && (
             <select
@@ -158,7 +175,7 @@ export function MemoryReplayLabPage() {
           )}
         </div>
 
-        {customCodeMode && (
+        {canRunReplay && customCodeMode && (
           <div className="space-y-2">
             <input
               type="text"

@@ -21,6 +21,7 @@ export function TeamMembersPage() {
   const [error, setError] = useState('');
 
   const canInvite = hasPermission('invites:manage');
+  const canManageUsers = hasPermission('users:manage');
 
   const loadMembers = useCallback(async () => {
     if (!activeWorkspace) return;
@@ -260,7 +261,7 @@ export function TeamMembersPage() {
         />
       ) : (
         <>
-          {(activeWorkspace.role === 'admin' || user?.role === 'admin') && (
+          {canManageUsers && (
             <Card className="p-5 mb-6">
               <h2 className="text-sm font-semibold text-slate-200 mb-3">
                 Add Existing Registered User to Workspace

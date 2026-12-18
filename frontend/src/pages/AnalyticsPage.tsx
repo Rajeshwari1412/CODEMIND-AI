@@ -31,7 +31,8 @@ interface AuditEntry {
 }
 
 export function AnalyticsPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canViewAuditLogs = hasPermission('team_activity:read');
   const [trends, setTrends] = useState<TrendPoint[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(false);
@@ -40,19 +41,22 @@ export function AnalyticsPage() {
   useEffect(() => {
     if (!activeWorkspace) return;
     setLoading(true);
-    Promise.all([
-      apiRequest<{ trends: TrendPoint[] }>(
-        `/analytics/review-trends?workspace_id=${activeWorkspace.id}`
-      ),
-      apiRequest<AuditEntry[]>(`/analytics/audit-logs?workspace_id=${activeWorkspace.id}`),
-    ])
+    setError('');
+    const trendsReq = apiRequest<{ trends: TrendPoint[] }>(
+      `/analytics/review-trends?workspace_id=${activeWorkspace.id}`
+    );
+    const auditReq = canViewAuditLogs
+      ? apiRequest<AuditEntry[]>(`/analytics/audit-logs?workspace_id=${activeWorkspace.id}`)
+      : Promise.resolve<AuditEntry[]>([]);
+
+    Promise.all([trendsReq, auditReq])
       .then(([tRes, aRes]) => {
         setTrends(tRes.trends || []);
         setAuditLogs(aRes || []);
       })
       .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load analytics'))
       .finally(() => setLoading(false));
-  }, [activeWorkspace]);
+  }, [activeWorkspace, canViewAuditLogs]);
 
   if (!activeWorkspace) {
     return (
@@ -109,9 +113,13 @@ export function AnalyticsPage() {
 
           <Card className="p-5">
             <h2 className="text-sm font-semibold text-slate-200 mb-4">
-              Audit Log Trail ({auditLogs.length})
+              Audit Log Trail ({canViewAuditLogs ? auditLogs.length : 'Restricted'})
             </h2>
-            {auditLogs.length === 0 ? (
+            {!canViewAuditLogs ? (
+              <p className="text-xs text-slate-400">
+                Detailed workspace audit events are restricted to Team Leads and Admins.
+              </p>
+            ) : auditLogs.length === 0 ? (
               <p className="text-xs text-slate-500">No audit entries recorded yet.</p>
             ) : (
               <div className="overflow-x-auto">

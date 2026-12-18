@@ -16,7 +16,8 @@ import { apiRequest } from '../services/api';
 import { AnalyticsOverview } from '../types';
 
 export function DashboardPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canSubmitReview = hasPermission('reviews:submit');
   const [overview, setOverview] = useState<AnalyticsOverview | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -48,12 +49,14 @@ export function DashboardPage() {
         subtitle={`Live metrics from PostgreSQL & Hindsight for ${activeWorkspace.name}`}
         actions={
           <>
-            <Link
-              to="/review"
-              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
-            >
-              <Code2 className="w-4 h-4" /> New Code Review
-            </Link>
+            {canSubmitReview && (
+              <Link
+                to="/review"
+                className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+              >
+                <Code2 className="w-4 h-4" /> New Code Review
+              </Link>
+            )}
             <Link
               to="/replay-lab"
               className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-medium"

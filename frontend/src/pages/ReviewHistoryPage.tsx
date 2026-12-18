@@ -7,7 +7,8 @@ import { apiRequest } from '../services/api';
 import { ReviewListItem } from '../types';
 
 export function ReviewHistoryPage() {
-  const { activeWorkspace } = useAuth();
+  const { activeWorkspace, hasPermission } = useAuth();
+  const canSubmitReview = hasPermission('reviews:submit');
   const [reviews, setReviews] = useState<ReviewListItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -38,12 +39,14 @@ export function ReviewHistoryPage() {
         title="Code Review History"
         subtitle={`All submitted reviews inside ${activeWorkspace.name}`}
         actions={
-          <Link
-            to="/review"
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
-          >
-            <Code2 className="w-4 h-4" /> New Review
-          </Link>
+          canSubmitReview ? (
+            <Link
+              to="/review"
+              className="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-medium"
+            >
+              <Code2 className="w-4 h-4" /> New Review
+            </Link>
+          ) : undefined
         }
       />
 

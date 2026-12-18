@@ -1,6 +1,8 @@
 from dataclasses import dataclass, field
+import importlib.util
 import json
 import logging
+import os
 from pathlib import Path
 import subprocess  # nosec B404
 import sys
@@ -66,6 +68,13 @@ def _resolve_cli(name: str) -> str:
     return name
 
 
+def _resolve_tool_cmd(module_name: str, cli_name: str) -> List[str]:
+    """Prefer `python -m <module>` when installed so moved virtualenvs remain resilient."""
+    if importlib.util.find_spec(module_name) is not None:
+        return [sys.executable, "-m", module_name]
+    return [_resolve_cli(cli_name)]
+
+
 def _map_ruff_category_and_severity(code: str) -> tuple[str, str]:
     upper = (code or "").upper()
     if upper.startswith("S"):
@@ -108,7 +117,7 @@ def run_static_analysis(code: str, file_name: str = "submission.py") -> StaticAn
 
         # 1. Run Ruff
         ruff_cmd = [
-            _resolve_cli("ruff"),
+            *_resolve_tool_cmd("ruff", "ruff"),
             "check",
             "--output-format",
             "json",
@@ -154,14 +163,15 @@ def run_static_analysis(code: str, file_name: str = "submission.py") -> StaticAn
             report.errors.append(f"Ruff analysis error: {exc}")
             logger.warning("Ruff failed: %s", exc)
 
-        # 2. Run Bandit
+        # 2. Run Bandit with an isolated cache directory so parallel/sandboxed runs never stall
         bandit_cmd = [
-            _resolve_cli("bandit"),
+            *_resolve_tool_cmd("bandit", "bandit"),
             "-f",
             "json",
             "-q",
             str(target_path),
         ]
+        bandit_env = {**os.environ, "LOCALAPPDATA": tmp_dir, "XDG_CACHE_HOME": tmp_dir}
         try:
             proc = subprocess.run(  # nosec B603
                 bandit_cmd,
@@ -170,6 +180,7 @@ def run_static_analysis(code: str, file_name: str = "submission.py") -> StaticAn
                 timeout=20,
                 check=False,
                 shell=False,
+                env=bandit_env,
             )
             stdout = proc.stdout.strip()
             if stdout:
