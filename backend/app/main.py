@@ -36,6 +36,12 @@ logger = logging.getLogger(__name__)
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     logger.info("Starting %s (%s)", settings.APP_NAME, settings.APP_ENV)
+    if settings.APP_ENV.lower() == "production" and (
+        settings.SECRET_KEY.startswith("change-me") or len(settings.SECRET_KEY.strip()) < 32
+    ):
+        raise RuntimeError(
+            "SECRET_KEY must be set to at least 32 random characters when APP_ENV=production."
+        )
     try:
         async with AsyncSessionLocal() as db:
             await ensure_rbac_seeded(db)
@@ -61,7 +67,7 @@ app.add_middleware(
     allow_origins=settings.cors_origins_list,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["Authorization", "Content-Type"],
+    allow_headers=["Authorization", "Content-Type", "X-CSRF-Token"],
 )
 
 
