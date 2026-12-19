@@ -1,53 +1,46 @@
-# I built a Hindsight replay harness to diff code reviews
+# I Built a Hindsight Replay Harness to Diff Code Reviews
 
-When you add persistent memory to an LLM code reviewer, the hardest engineering problem is not wiring up the memory API. It is proving—with deterministic diffs instead of gut feel—that recalled memories actually changed a review for the better.
+When you wire persistent memory into an LLM code reviewer, the hardest engineering problem is not calling the memory API. It is measuring—through side-by-side diffs instead of gut feel—how team context actually changed a review.
 
-While building **CodeMind AI**, a Python code-review service backed by FastAPI, PostgreSQL, Ruff, Bandit, Groq, and [Hindsight](https://github.com/vectorize-io/hindsight), I kept running into a blind spot. I could send a Python endpoint through the pipeline, pull historical team context from a memory bank, and get sensible feedback.
+While building **CodeMind AI**, a Python code-review service using FastAPI, PostgreSQL, Ruff, Bandit, Groq, and [Hindsight persistent agent memory](https://github.com/vectorize-io/hindsight), I ran into an evaluation blind spot. I could submit a FastAPI diff, pull team conventions from a workspace bank, and get solid feedback.
 
-Yet whenever a review looked better on a second pass, I had no reliable way to separate signal from noise. Did the improvement come from recalled engineering memory, from Ruff or Bandit static evidence, or simply from LLM phrasing variance?
+Yet whenever a second pass looked sharper, I could not separate signal from noise. Did the improvement come from Hindsight recall, active team conventions, Ruff or Bandit findings, or LLM sampling variance?
 
-To answer that directly in code, I built a replay harness inside `backend/app/services/review_orchestrator.py` and exposed it in a side-by-side comparison view (`MemoryReplayLabPage.tsx`). Given any submitted snippet, uploaded `.py` file, or unified Git diff, the harness:
+To inspect that directly, I added a replay harness in `backend/app/services/review_orchestrator.py` and a comparison view (`MemoryReplayLabPage.tsx`). Given a snippet, `.py` upload, or unified Git diff, it holds the code, static evidence, model, and temperature fixed, runs a **memory-disabled baseline (Mode A)** alongside a **memory-enabled workspace pass (Mode B)**, and stores a structural diff.
 
-- Runs Ruff and Bandit once on the parsed submission.
-- Freezes the model (`openai/gpt-oss-120b` on Groq) and temperature (`0.1`).
-- Executes two passes back-to-back: **Mode A** without memory and **Mode B** with Hindsight recall.
-- Persists a structural diff of what actually changed.
+Building that harness—and hardening the multi-user platform—uncovered bugs in token budgeting, provenance attribution, diff matching, and Windows subprocess execution that unit tests never exposed.
 
-Building that harness exposed a few bugs and design limitations I would have missed completely with standard unit tests.
+## The Problem With Stateless AI Code Reviews
 
-## The Problem With Stateless Code Reviews
+Deterministic analyzers like Ruff and Bandit remain the foundation of automated review because they do not guess. In `backend/app/services/code_analyzer.py`, `run_static_analysis()` writes incoming Python code into a `tempfile.TemporaryDirectory` and invokes Ruff (`--select E,F,W,B,S,BLE`) and Bandit (`-f json -q`) with `shell=False`. Submitted source code is never imported or executed, catching SQL string concatenation (`S608` / `B608`), hardcoded secrets (`S105` / `B105`), and unguarded URL calls (`S310`).
 
-Static analyzers like Ruff and Bandit excel at universal, rule-based checks. In CodeMind AI, `run_static_analysis()` in `backend/app/services/code_analyzer.py` writes submitted Python code into an isolated `tempfile.TemporaryDirectory` and invokes Ruff (`--select E,F,W,B,S,BLE`) and Bandit (`-f json -q`) with `shell=False`.
+![Code Review SQL injection finding with Ruff and Bandit evidence](screenshots/code-review-sql-injection.png)
+*Caption: Code Review workflow handling an unparameterized SQL query snippet (`invoice_routes.py`) prior to generating findings.*
 
-Because submitted code is never imported or executed, the pipeline can safely catch concrete issues such as SQL string concatenation (`B608` / `S608`), hardcoded secrets (`B105` / `S105`), and unguarded `urllib.request.urlopen` calls (`S310`).
+Stateless LLM passes catch missing validation or misplaced logic, yet reset to zero on every request. They do not know that your team forbids raw `dict` payloads in FastAPI routes, bans fee math in HTTP handlers, or rejected a noisy style rule last month.
 
-Stateless LLM reviewers go one step further by spotting missing validation or overly broad functions, but they reset to zero on every request. They do not know that your backend team forbids raw `dict` payloads in FastAPI routes, keeps fee math out of route handlers, or previously rejected a noisy refactoring suggestion for a documented reason.
+Meanwhile, stuffing raw chat logs into prompts creates the opposite failure: the model invents conventions, repeats rejected advice, or lets preferences hide security issues. As Vectorize outlines in [what agent memory is](https://vectorize.io/what-is-agent-memory), agent memory requires structured extraction, temporal context, and isolation rather than raw prompt dumps.
 
-On the other hand, blindly stuffing past chat logs into a prompt creates the opposite problem: the model can hallucinate team rules, repeat bad suggestions that happened to get retained, or override deterministic security alerts. As Vectorize outlines in [what agent memory is](https://vectorize.io/what-is-agent-memory), effective memory needs structured extraction, temporal context, and isolation rather than an uncurated dump of raw text.
+## System Architecture: Separating Relational Truth From Agent Memory
 
-## What I Built and How the Architecture Works
+CodeMind AI splits responsibilities across four layers so governance state, static evidence, and experiential memory never blur together:
 
-To keep relational truth separate from experiential memory, I split CodeMind AI across four layers:
+1. **PostgreSQL Governance Store (`entities.py`, Alembic)**: Twenty-one tables persist `Argon2id` users, SHA-256 invitations and tokens, `UserSession` records, four-role RBAC (`admin`, `team_lead`, `developer`, `viewer`) across 14 permissions, repositories, reviews, findings, feedback, versioned `team_conventions`, `review_comparisons`, `audit_logs`, and `memory_events`.
+2. **Intake and Static Analysis (`diff_parser.py`, `code_analyzer.py`)**: Validates input, maps unified diff hunks (`@@ -old,count +new,count @@`) onto post-patch line numbers via `target_line_map`, and runs Ruff and Bandit first.
+3. **Isolated Hindsight Memory (`hindsight_service.py`, `memory_policy.py`)**: Uses `hindsight-client` to create one bank per workspace (`codemind-ws-<workspace_id.hex[:16]>`) and run `acreate_bank`, `aretain`, `arecall`, `areflect`, and `alist_memories`.
+4. **Structured LLM Synthesis (`llm_service.py`, `review_prompt.py`)**: Calls Groq (`openai/gpt-oss-120b`, `temperature=0.1`, `response_format={"type": "json_object"}`) and validates output with `LLMReviewPayload`.
 
-1. **PostgreSQL (`backend/app/models/entities.py`, Alembic migrations)**: Stores 12 tables covering users, workspaces, RBAC memberships (`admin`, `reviewer`, `developer`), repositories, reviews, findings, developer feedback, `team_conventions` with `convention_versions`, `review_comparisons`, `audit_logs`, and a `memory_events` table logging every external memory operation (`bank_create`, `retain`, `recall`, `reflect`).
-2. **Static Analysis & Diff Intake (`code_analyzer.py`, `diff_parser.py`)**: Validates submissions, parses unified Git diffs into post-patch Python with a `target_line_map` tracking hunk offsets (`@@ -old,count +new,count @@`), and runs Ruff and Bandit deterministically.
-3. **Hindsight Persistent Memory (`hindsight_service.py`, `memory_policy.py`)**: Uses the official `hindsight-client` Python SDK (`1.3.2`) to isolate each workspace in its own memory bank (`codemind-ws-<workspace_id.hex[:16]>`) via `acreate_bank`, `aretain`, `arecall`, `areflect`, and `alist_memories`.
-4. **Structured LLM Review (`llm_service.py`, `review_prompt.py`)**: Calls Groq via `AsyncGroq` (`openai/gpt-oss-120b`, `temperature=0.1`, `response_format={"type": "json_object"}`) and validates output against `LLMReviewPayload` in Pydantic.
+![CodeMind AI system architecture diagram](docs/assets/codemind-architecture.svg)
+*Caption: Verified CodeMind AI architecture linking React, FastAPI RBAC, orchestration, Ruff/Bandit, Groq, Hindsight, and PostgreSQL.*
 
-A central invariant governs the prompt and post-processing: **static-analysis evidence, recalled memories, and LLM-generated advice are meant to stay explicitly labeled rather than merged into an undifferentiated blob.**
+Static evidence, recalled memories, and LLM reasoning stay tagged separately via `source_type` (`static_analysis`, `team_memory`, `hybrid`, `general_ai`), `is_static_verified`, `evidence`, `memory_reference`, and a `confidence_note` stating confidence is an estimated score. Whenever the LLM omits a Ruff or Bandit alert, `_ensure_static_coverage()` restores it.
 
-Every finding carries:
+![CodeMind AI dashboard](screenshots/codemind-dashboard.png)
+*Caption: Workspace Dashboard displaying PostgreSQL review counts, severity distribution, recurring categories, and Hindsight memory activity.*
 
-- `source_type` (`static_analysis`, `team_memory`, `hybrid`, or `general_ai`)
-- `is_static_verified` (boolean)
-- Explicit `evidence` and `memory_reference` fields
-- `confidence_note` stating that confidence is an estimated score rather than a validated probability
+## Inside the Replay Comparison Harness
 
-If the LLM drops a Ruff or Bandit finding, `_ensure_static_coverage()` injects it back after generation.
-
-## How the Hindsight Replay Harness Works
-
-The replay harness lives in `run_memory_replay_comparison()` and is triggered via `POST /api/reviews/{review_id}/replay`. Rather than comparing two different reviews from different commits, it runs both paths back-to-back on the same parsed code and static-analysis output:
+The replay harness lives in `run_memory_replay_comparison()` behind `POST /api/reviews/{review_id}/replay` (gated by the `replay:run` permission). Rather than comparing two separate commits days apart, it runs Mode A and Mode B back-to-back over identical parsed source code and static findings:
 
 ```python
 # backend/app/services/review_orchestrator.py (excerpt)
@@ -88,36 +81,13 @@ llm_b = await llm_service.generate_review(
 )
 ```
 
-In Mode A (`use_memory=False`), `build_review_user_prompt()` inserts `<MEMORY_MODE>DISABLED...</MEMORY_MODE>`, and `_normalize_finding()` forces `relevant_convention` and `memory_reference` to `None` so the baseline cannot fabricate team history.
+Two experimental details matter here. First, Mode A sets `recalled_memories=[]` and `team_conventions=[]` (`use_memory=False`, injecting `<MEMORY_MODE>DISABLED...</MEMORY_MODE>` and stripping citations in `_normalize_finding()`), while Mode B passes **both** Hindsight `arecall` items (`<HINDSIGHT_RECALLED_MEMORIES>`) and active `TeamConvention` records (`<WORKSPACE_ACTIVE_CONVENTIONS>`). The comparison therefore measures a stateless baseline against full memory-enabled workspace context rather than isolating vector recall alone from PostgreSQL conventions.
 
-In Mode B, `_build_recall_query()` combines the repository name, file name, Ruff/Bandit `{category}:{rule_id}` signals, and a secret-redacted 800-character code preview to query Hindsight before calling Groq with `<HINDSIGHT_RECALLED_MEMORIES>` and `<WORKSPACE_ACTIVE_CONVENTIONS>`.
+Second, holding inputs, model (`openai/gpt-oss-120b`), and `temperature=0.1` fixed controls the setup for repeatability, not strict LLM determinism. Sampling variance still affects phrasing across runs, so CodeMind AI stores both JSON payloads in `ReviewComparison`.
 
-Once both modes finish, `_compute_replay_diff()` diffs the two lists of findings by normalized title:
+## Concrete Behavior and Diff-Matching Limitations
 
-```python
-# backend/app/services/review_orchestrator.py (excerpt)
-def _compute_replay_diff(
-    baseline_findings: List[Dict[str, Any]],
-    memory_findings: List[Dict[str, Any]],
-    recalled_memories: List[Dict[str, Any]],
-    conventions: List[Dict[str, Any]],
-) -> Dict[str, Any]:
-    """Compute real differences between baseline (no-memory) and memory-aware review outputs."""
-    baseline_titles = {f["title"].strip().lower(): f for f in baseline_findings}
-    memory_titles = {f["title"].strip().lower(): f for f in memory_findings}
-```
-
-The diff classifies each finding into one of three buckets:
-
-- **`recommendations_added`**: Findings whose title appears in Mode B but not Mode A, annotated with a `why_changed` note referencing the matched convention or Hindsight memory.
-- **`recommendations_changed`**: Findings present in both passes where Mode B attached a `relevant_convention`, cited a `memory_reference`, shifted `severity`, or tailored `suggested_fix`.
-- **`baseline_only`**: Findings present only in Mode A.
-
-Everything is persisted as a `ReviewComparison` row in PostgreSQL—no improvement percentages are invented.
-
-## A Practical Mode A vs Mode B Comparison
-
-One of the demonstration files in `sample_data/payments_missing_validation.py` shows how Mode A and Mode B diverge in practice:
+One test fixture in `sample_data/payments_missing_validation.py` shows how Mode A and Mode B behave when static tools stay silent:
 
 ```python
 from fastapi import APIRouter
@@ -127,7 +97,6 @@ router = APIRouter()
 
 @router.post("/transfers")
 def create_transfer(payload: dict):
-    """DEMO SAMPLE: Unvalidated raw dict payload & business logic inside API route."""
     amount = payload["amount"]
     currency = payload.get("currency", "USD")
     recipient = payload["recipient_account"]
@@ -140,43 +109,87 @@ def create_transfer(payload: dict):
     }
 ```
 
-Ruff and Bandit report **zero** findings on this snippet (`ruff_raw_count: 0`, `bandit_raw_count: 0`), because accepting `payload: dict` and multiplying `amount * 0.015` inside a route is syntactically valid Python with no static security signature.
+Ruff and Bandit report **zero** findings here (`ruff_raw_count: 0`, `bandit_raw_count: 0`), because raw `dict` parameters and inline multiplication trigger no static security rule.
 
-When `scripts/seed_demo.py` seeded the workspace with 5 active Team DNA conventions (including `"Validate API inputs"` and `"Keep business logic separate from API routes"`), retained an accepted SQL review into Hindsight, and ran `run_memory_replay_comparison()` on `payments_missing_validation.py`, Hindsight returned 20 recalled memories.
+In a workspace containing active conventions (`"Validate API inputs"` and `"Keep business logic separate from API routes"`) alongside prior Hindsight lessons, `run_memory_replay_comparison()` diverged cleanly:
 
-Inspecting the resulting `review_comparisons` row in PostgreSQL showed:
+- **Mode A (Stateless Baseline)** produced **1** finding: `"Missing input validation for request payload"` (`severity: "high"`, `is_static_verified: false`, no convention or memory citation).
+- **Mode B (Memory-Enabled Workspace Context)** produced **2** findings:
+  - `"Missing request payload validation"` (`severity: "high"`, linked to `"Validate API inputs"` and a recalled Hindsight memory ID).
+  - `"Business logic embedded in API route"` (`severity: "medium"`, linked to `"Keep business logic separate from API routes"` and a recalled Hindsight memory ID).
 
-- **Mode A (Without Memory)** produced **1** LLM finding:
-  - `"Missing input validation for request payload"` (`severity: "high"`, `is_static_verified: false`, `evidence: "UNVALIDATED_INPUT_ACCESS at lines 9-12"`, no convention or memory reference)
-- **Mode B (With Hindsight Memory)** produced **2** LLM + memory findings:
-  - `"Missing request payload validation"` (`severity: "high"`, `is_static_verified: false`, `relevant_convention: "Validate API inputs"`, `memory_reference: "55f70d05-6fe6-4d7d-8999-c9311cf0f255"`)
-  - `"Business logic embedded in API route"` (`severity: "medium"`, `is_static_verified: false`, `relevant_convention: "Keep business logic separate from API routes"`, `memory_reference: "15b2cfd7-998c-4e3e-925d-780bf91f0c67"`)
+Mode A missed the architectural boundary around keeping fee logic out of HTTP handlers; Mode B surfaced it and linked the rule to recalled memory.
 
-Mode A missed the architectural issue completely. Mode B flagged the fee calculation embedded in the route handler and linked it directly to a recalled Hindsight memory ID.
+![Memory Replay Lab Mode A vs Mode B comparison](screenshots/memory-replay-lab-comparison.png)
+*Caption: Memory Replay Lab view configured to run Mode A (stateless) against Mode B (Hindsight memory-aware) over a review submission.*
 
-Inspecting the raw JSON in PostgreSQL also revealed a subtle attribution bug worth calling out. Even though Ruff and Bandit produced zero findings (`is_static_verified: false`), the LLM self-labeled Mode A's finding as `source_type: "static_analysis"` with an invented evidence label (`"UNVALIDATED_INPUT_ACCESS at lines 9-12"`), and labeled both Mode B findings as `source_type: "hybrid"`.
+At the same time, `_compute_replay_diff()` exposed a clear matching limitation inside those results (`review_orchestrator.py`):
 
-In reality, Mode A's finding originated purely from general LLM reasoning (`general_ai`), and Mode B's findings originated from LLM + Hindsight memory/conventions (`team_memory`). They kept the wrong `source_type` tags because `_normalize_finding()` in `llm_service.py` rewrites `"team_memory"` to `"general_ai"` when `use_memory=False`, but never cross-checks `"static_analysis"` or `"hybrid"` against `is_static_verified` or the actual static-analysis report.
+```python
+# backend/app/services/review_orchestrator.py (excerpt)
+baseline_titles = {f["title"].strip().lower(): f for f in baseline_findings}
+memory_titles = {f["title"].strip().lower(): f for f in memory_findings}
+```
 
-## Interesting Implementation Challenges and Findings
+Because `_compute_replay_diff()` keys on exact normalized titles, `"Missing input validation for request payload"` (Mode A) and `"Missing request payload validation"` (Mode B) did not match. The diff classified them separately—one in `baseline_only`, two in `recommendations_added`, `recommendations_changed_count: 0`. This limitation still exists; matching on `(file_name, line_number, category)` plus token similarity would classify rephrased findings accurately as tailored.
 
-Running the replay harness and inspecting live database records surfaced four real engineering issues:
+## Four Engineering Bugs Found Under Real Load
 
-1. **Exact title matching vs. LLM rewording in `_compute_replay_diff()`**: Look closely at the `payments_missing_validation.py` output above. Mode A titled its finding `"Missing input validation for request payload"`, while Mode B titled the same issue `"Missing request payload validation"`. Because `_compute_replay_diff()` keys by `f["title"].strip().lower()`, those two strings did not match. As a result, `comparison_summary` recorded `recommendations_added_count: 2`, `recommendations_changed_count: 0`, and `baseline_only: [{"title": "Missing input validation for request payload", "severity": "high"}]`. Exact title matching is transparent and debuggable, but aligning findings by `(file_name, line_number, category)` or text similarity is needed so rephrased findings are classified as tailored rather than deleted-and-added.
-2. **Groq model transitions and the `8000 TPM` ceiling**: Earlier configuration and documentation targeted `llama-3.3-70b-versatile` before switching `.env.example` and `config.py` to `openai/gpt-oss-120b`. Under Groq's on-demand free tier, `openai/gpt-oss-120b` enforces an `8000` tokens-per-minute limit—a constraint directly visible in a second persisted `review_comparisons` row (`payments_hardcoded_config.py`), where Mode B's prompt with 26 recalled memories hit an HTTP `413` (`Limit 8000, Requested 9092`) and fell back cleanly to static findings plus convention matching. That same `8000 TPM` ceiling makes running the full 20-case benchmark (`scripts/run_benchmark.py`, which executes 40 sequential Mode A / Mode B LLM calls with 2-second pauses) impractical on the free tier without larger delays or a higher-quota tier.
-3. **Alembic URL interpolation and Hindsight client cleanup**: Passing a database URL directly through `config.set_main_option()` triggers `configparser` `%` interpolation errors whenever a URL-encoded password contains `%` (such as `%23` for `#`). To avoid that trap, `backend/migrations/env.py` passes `settings.DATABASE_URL_SYNC` straight to `create_engine()`. Likewise, `hindsight_client.Hindsight` exposes `aclose()` rather than async context-manager hooks (`__aenter__`/`__aexit__`), so every call in `hindsight_service.py` wraps client creation in `try ... finally: await client.aclose()`.
-4. **False convention conflicts**: In `backend/app/services/convention_service.py`, `_detect_rule_contradiction()` compares convention pairs using opposing directive word sets (`OPPOSING_PAIRS`). On the 5 seeded demo conventions, requiring at least 1 overlapping non-stop-word token still flagged **3** false-positive pairs (and removing the overlap guard flagged **6**). Adding `STOP_DIRECTIVE_WORDS` filtering and requiring at least two overlapping domain tokens (`len(overlap) < 2`) cut conflicts on the demo workspace down to **1** remaining pair (`"Keep business logic separate from API routes"` vs. `"Validate API inputs"`, which still overlap on `"api"` and `"inputs"`).
+Inspecting persisted `ReviewComparison` payloads and running live reviews uncovered four concrete implementation issues:
 
-## How I Integrated Hindsight Into the Application
+### 1. Recalled Memories Hitting Groq's Per-Request Token Limit (`HTTP 413`)
 
-Guided by the [Hindsight documentation](https://hindsight.vectorize.io/), I built `HindsightService` around four primitives—**bank creation, retain, recall, and reflect**—alongside `list_memories()` for the Memory Explorer UI:
+When a workspace bank grew to 26 recalled memories, Mode B initially serialized entire raw memory dictionaries—timestamps, full metadata maps, and long context strings—into the prompt. On Groq's on-demand tier for `openai/gpt-oss-120b`, Mode A succeeded while Mode B failed with an `HTTP 413` error (`Requested 9092 > Limit 8000`) because the single request's prompt payload exceeded that tier's `8,000` tokens-per-minute (TPM) request budget—even though the model's underlying context window is larger—causing `llm_service` to trigger `_match_conventions_to_static` fallback.
 
-- **Workspace-scoped banks (`acreate_bank`)**: Every workspace provisions `codemind-ws-<workspace_id.hex[:16]>` with `disposition_skepticism=4`, `disposition_literalism=4`, `disposition_empathy=3`, `enable_observations=True`, and custom `retain_mission` and `reflect_mission` prompts.
-- **Policy-gated retention (`aretain`)**: Raw AI findings are never retained automatically. Only human feedback (`accepted`, `corrected`, `rejected` with reason) or approved/superseded conventions call `aretain()`.
-- **Multi-strategy retrieval (`arecall`)**: Queries run with `budget="mid"` and `max_tokens=1800` before every memory-aware review and Mode B replay.
-- **Synthesis (`areflect`) and listing (`alist_memories`)**: Power `/api/memory/insights` and `/api/memory/list` in the Memory Explorer, explicitly annotated so synthesized reflections complement rather than replace factual PostgreSQL feedback records.
+I resolved this in `backend/app/prompts/review_prompt.py` by projecting recalled items before serialization:
 
-`backend/app/services/memory_policy.py` enforces the guardrails around what gets retained and what a rejection can override:
+```python
+# backend/app/prompts/review_prompt.py (excerpt)
+MAX_PROMPT_MEMORIES = 10
+MAX_MEMORY_TEXT_CHARS = 320
+
+
+def _compact_memories_for_prompt(recalled_memories: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    """Project recalled Hindsight items to compact fields so prompts stay within provider TPM budgets."""
+    compact: List[Dict[str, Any]] = []
+    for mem in recalled_memories[:MAX_PROMPT_MEMORIES]:
+        text = str(mem.get("text") or "").strip()
+        if len(text) > MAX_MEMORY_TEXT_CHARS:
+            text = text[: MAX_MEMORY_TEXT_CHARS - 3].rstrip() + "..."
+        compact.append(
+            {
+                "id": mem.get("id"),
+                "type": mem.get("type") or "experience",
+                "text": text,
+            }
+        )
+    return compact
+```
+
+Keeping only `id`, `type`, and a 320-character `text` excerpt across at most 10 memories preserved review quality while keeping Mode B well below the `HTTP 413` threshold.
+
+### 2. Unchecked LLM Provenance Labels
+
+In `payments_missing_validation.py`, even with zero Ruff/Bandit findings (`is_static_verified: false`), the LLM tagged Mode A's validation finding as `source_type: "static_analysis"` and Mode B's findings as `"hybrid"`. `_normalize_finding()` strips `"team_memory"` when `use_memory=False`, but still does not cross-check `"static_analysis"` against `is_static_verified`. Enforcing that check remains open.
+
+### 3. Virtualenv Shebangs and Windows Bandit Cache Locks
+
+In `code_analyzer.py`, invoking `bandit.exe` broke whenever a virtualenv moved directories because pip wrappers embed absolute paths. Switching to `[sys.executable, "-m", "bandit"]` exposed a second Windows issue: Bandit's `stevedore` loader stalled writing entry-point caches under `%LOCALAPPDATA%`. Resolving tools via `importlib.util.find_spec()` and pointing `LOCALAPPDATA` and `XDG_CACHE_HOME` at each scan's `tmp_dir` fixed both.
+
+### 4. Over-Broad Conflict Detection
+
+In `convention_service.py`, `_detect_rule_contradiction()` compares active rules using opposing directives (`OPPOSING_PAIRS`). Early versions flagged unrelated rules sharing one common word like `"api"`. Filtering `STOP_DIRECTIVE_WORDS` and requiring at least two domain tokens (`len(overlap) < 2`) cut false positives while keeping human confirmation mandatory before superseding rules.
+
+## How Hindsight Powers Workspace Memory
+
+Guided by the [Hindsight documentation](https://hindsight.vectorize.io/), `HindsightService` wires four core SDK operations to strict PostgreSQL boundaries:
+
+- **Workspace Bank Isolation (`acreate_bank`)**: Every workspace provisions `codemind-ws-<workspace_id.hex[:16]>` with `enable_observations=True`, skepticism/literalism tuned (`4`/`4`), and custom `retain_mission` and `reflect_mission` prompts.
+- **Human-Controlled Retention (`aretain`)**: Generated AI findings are never retained automatically. `aretain()` runs only when an engineer submits explicit feedback (`accepted`, `corrected`, or `rejected` with reason), when a convention is created/updated, or when a `Team Lead`/`Admin` records a manual entry (`POST /api/memory/retain`).
+- **Context Retrieval (`arecall`)**: Queries run with `budget="mid"` and `max_tokens=1800` during memory-enabled reviews, Mode B replays, and Memory Explorer lookups.
+- **Pattern Synthesis (`areflect`) and Browsing (`alist_memories`)**: Power `/api/memory/reflect`, `/api/memory/insights`, and `/api/memory/list` for `Team Lead` and `Admin` synthesis of recurring engineering patterns, explicitly separated from factual PostgreSQL audit logs.
+
+A policy check in `backend/app/services/memory_policy.py` prevents developer feedback from weakening security checks:
 
 ```python
 # backend/app/services/memory_policy.py (excerpt)
@@ -194,20 +207,18 @@ def can_rejection_override_static_security(
     return True
 ```
 
-Before any text reaches `aretain()`, `build_retain_payload()` runs `redact_secrets()` to strip API keys, bearer tokens, and database passwords. It also attaches string-valued metadata (`workspace_id`, `workspace_name`, `repository`, `topic`, `source`, `verification_status`, `timestamp`, plus `feedback_decision`, `review_id`, and `finding_id` when present) alongside repository, topic, status, and decision tags.
+Before calling `aretain()`, `build_retain_payload()` runs `redact_secrets()` to strip keys and credentials, while `HindsightService` logs every bank creation, retain, recall, and reflect call in `memory_events`. When Hindsight is unavailable, the pipeline falls back cleanly to Ruff and Bandit without inventing memory hits. Four-role RBAC across FastAPI and React lets `Developer` accounts run reviews, trigger replays, and submit feedback while restricting convention governance, manual retention/reflection, and user management to `Team Lead` and `Admin` roles.
 
-If Hindsight or Groq is unreachable or unconfigured, `HindsightService` logs a `MemoryEvent` with `status="skipped"` or `"failed"`, marks the review `completed_degraded`, surfaces a clear warning, and falls back to Ruff and Bandit static findings without faking memory recall.
+![Hindsight RETAIN and RECALL implementation in code and logs](screenshots/hindsight-retain-recall-code.png)
+*Caption: Review submission context wired into the Hindsight recall and retain pipeline.*
 
-## Engineering Lessons
+![Memory Explorer stored memories and retain/recall status](screenshots/memory-explorer-retain-recall.png)
+*Caption: Hindsight Memory Explorer displaying stored workspace memory units alongside logged RECALL, RETAIN, and BANK_CREATE events.*
 
-1. **Structural diffing beats eyeball demos, even when your diff heuristic is imperfect.** Seeing `_compute_replay_diff()` split a rephrased validation finding into `baseline_only` and `recommendations_added`—and seeing the database expose a misattributed `source_type`—immediately proved why inspecting persisted outputs matters.
-2. **Validate LLM provenance tags against deterministic state.** `_normalize_finding()` stripped memory fields in Mode A, yet trusted the model's `source_type` claim. Any finding where `is_static_verified` is `False` should never survive post-processing labeled as `static_analysis`.
-3. **Anchor memory-augmented reviews with deterministic static tools.** Running Ruff and Bandit before and after the LLM pass guarantees security rules survive prompt shifts and makes Mode A vs. Mode B comparisons honest.
-4. **Separate generation from retention.** Keeping unverified AI findings out of `aretain()` and blocking developer rejections from suppressing `high`/`critical` static security findings prevents memory poisoning over time.
-5. **Test against real provider and environment quirks early.** Fast mocked checks in the 12-test `pytest` suite and 3-test `vitest` suite cover workspace isolation, diff line mapping, and outage fallbacks quickly, while live runs caught the `8000 TPM` rate limit, Alembic's `%` interpolation trap, and environment-specific Bandit subprocess issues.
+## Lessons Learned
 
-## Conclusion
-
-Persistent memory only earns trust when you can inspect how it changed an output. Pairing Ruff and Bandit for grounded evidence, PostgreSQL for auditability, Hindsight for workspace recall and retention, and a replay harness running Mode A and Mode B over identical inputs turns "our reviewer remembers conventions" into a concrete diff.
-
-The implementation still has clear room to grow: enforcing `is_static_verified` consistency in `_normalize_finding()`, replacing exact-title matching in `_compute_replay_diff()` with line-and-semantic matching, and pacing multi-case benchmarks under low-TPM LLM quotas. Even with those limitations, building the replay harness early made every design decision—and every remaining bug—concrete and verifiable.
+1. **Be explicit about what the baseline isolates.** Fixed inputs do not eliminate LLM sampling variance, and disabling both conventions and recalled memories tests a stateless baseline against full workspace context rather than recall alone.
+2. **Match diff findings beyond exact titles.** Keying `_compute_replay_diff()` on titles splits reworded findings across `baseline_only` and `recommendations_added`; matching on `(file_name, line_number, category)` and similarity is the natural next step.
+3. **Budget recalled memory below provider TPM caps.** Projecting Hindsight items down to `{id, type, text}` avoided `HTTP 413` quota failures on Groq without losing architectural signal.
+4. **Enforce provenance and security boundaries in code.** Verify `is_static_verified` on `source_type` tags and block rejections from hiding `high` or `critical` static security findings.
+5. **Gate retention behind human feedback and RBAC.** Separating generation from `aretain()`, redacting secrets, and logging calls in `memory_events` keeps workspace memory auditable and resilient.
